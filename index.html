@@ -20,6 +20,11 @@
     <div class="navbar__recruits" id="navbar-recruits" aria-live="polite">
       Pioneiros Recrutados: <strong id="recruits-count">0</strong>/7
     </div>
+    <div class="navbar__bitcoins" id="navbar-bitcoins" aria-live="polite" title="Saldo atual de Bitcoins">
+      <span class="bitcoin-symbol" aria-hidden="true">₿</span>
+      <strong id="bitcoins-count">100</strong>
+      <span class="bitcoin-label">Bitcoins</span>
+    </div>
     <nav class="navbar__nav" id="main-nav" role="navigation" aria-label="Navegação principal">
       <ul class="navbar__list">
         <li><button class="nav-btn active" data-tab="pioneers" aria-current="page">Início</button></li>
@@ -27,6 +32,7 @@
         <li><button class="nav-btn"        data-tab="team"                   >Minha Equipe</button></li>
         <li><button class="nav-btn"        data-tab="favorites"              >Favoritos</button></li>
         <li><button class="nav-btn"        data-tab="duel"                   >Modo Duelo</button></li>
+        <li><button class="nav-btn nav-btn--quiz" data-tab="quiz"            >🎓 Quiz (Ganhar Bitcoins)</button></li>
         <li><button class="nav-btn"        data-tab="dashboard"              >Painel</button></li>
       </ul>
     </nav>
@@ -149,17 +155,17 @@
         <!-- Placar e Indicadores -->
         <div class="duel-header-panel">
           <div class="duel-round-badge" id="duel-round-badge">Rodada 1 de 7</div>
-          <div class="duel-scoreboard">
+          <div class="duel-scoreboard" aria-live="polite">
             <div class="scoreboard-side scoreboard-side--user">
-              <span class="scoreboard-side__name">Você</span>
-              <span class="scoreboard-side__score" id="duel-score-user">0</span>
+              <span class="scoreboard-side__name">Usuário</span>
+              <span class="scoreboard-side__score">(<span id="duel-score-user">0</span>)</span>
             </div>
             <div class="scoreboard-vs">
-              <span class="scoreboard-vs__text">VS</span>
+              <span class="scoreboard-vs__text">x</span>
               <span class="scoreboard-vs__target">Melhor de 7</span>
             </div>
             <div class="scoreboard-side scoreboard-side--bot">
-              <span class="scoreboard-side__score" id="duel-score-bot">0</span>
+              <span class="scoreboard-side__score">(<span id="duel-score-bot">0</span>)</span>
               <span class="scoreboard-side__name">Adversário</span>
             </div>
           </div>
@@ -190,6 +196,17 @@
         <div class="duel-gameover__card" id="duel-gameover-card"></div>
       </div>
 
+    </section>
+
+    <!-- QUIZ (MINIGAME EDUCATIVO) -->
+    <section class="tab-section hidden" id="tab-quiz" data-section="quiz">
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">🎓 Quiz da Computação — Ganhe Bitcoins</h2>
+          <p class="section-subtitle">Teste seus conhecimentos sobre os grandes pioneiros e marcos da informática. Cada acerto rende <strong>+₿ 10 Bitcoins</strong>!</p>
+        </div>
+      </div>
+      <div class="quiz-container" id="quiz-container"></div>
     </section>
 
     <!-- PAINEL -->
@@ -303,6 +320,7 @@
   <script src="js/state.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/duel.js"></script>
+  <script src="js/quiz.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

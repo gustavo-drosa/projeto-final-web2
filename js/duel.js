@@ -468,9 +468,9 @@ const DuelManager = {
       : `<div class="duel-card__avatar-placeholder duel-card__avatar-placeholder--bot">${initials}</div>`;
 
     // Fog of War: se não revelado, exibe (??)
-    const valImpacto     = revealed ? attrs.impactoHistorico : '??';
-    const valInovacao    = revealed ? attrs.poderInovacao    : '??';
-    const valResiliencia = revealed ? attrs.resiliencia      : '??';
+    const valImpacto     = revealed ? attrs.impactoHistorico : '(??)';
+    const valInovacao    = revealed ? attrs.poderInovacao    : '(??)';
+    const valResiliencia = revealed ? attrs.resiliencia      : '(??)';
 
     container.innerHTML = `
       <div class="duel-battle-card duel-battle-card--bot ${revealed ? 'is-revealed' : 'is-fogged'}" data-id="${card.id}" data-rarity="${card.raridade}">
@@ -656,7 +656,7 @@ const DuelManager = {
             <p class="duel-result-sub">Desempate pela Média Geral dos 3 Atributos: <strong>Bot ${mediaBot.toFixed(1)}</strong> vs ${mediaUser.toFixed(1)} Você</p>`;
         } else {
           resultText = `
-            <div class="duel-result-tag duel-result-tag--lose">💥 O ADVERSÁRIO VENCEU A RODADA!</div>
+            <div class="duel-result-tag duel-result-tag--lose">💥 O adversário venceu!</div>
             <p>O <strong>${attrInfo.label} (${valBot})</strong> do bot superou o seu (${valUser})!</p>`;
         }
       }
@@ -756,7 +756,7 @@ const DuelManager = {
             <span class="duel-energy-report-row__old">${item.oldEnergy}</span>
             <span class="duel-energy-report-row__arrow">→</span>
             <span class="duel-energy-report-row__new">${item.newEnergy}/100</span>
-            <span class="badge badge--danger">-15</span>
+            <span class="badge badge--danger">${item.diff}</span>
           </div>
         </div>`).join('');
 

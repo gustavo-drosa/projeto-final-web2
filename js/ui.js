@@ -218,8 +218,11 @@ function buildCard(pioneiro, mode = 'pioneers') {
   article.setAttribute('role', 'listitem');
   article.setAttribute('aria-label', `Card de ${pioneiro.nome}`);
 
-  const isRecrutado = pioneiro.status === 'Recrutado';
-  const isFavorito  = pioneiro.favorito === true;
+  const isRecrutado  = pioneiro.status === 'Recrutado';
+  const isFavorito   = pioneiro.favorito === true;
+  const custoRecrutar = getCustoRecrutar(pioneiro.raridade);
+  const custoEstudar  = getCustoEstudar(pioneiro.raridade);
+  const upgrades      = Number(pioneiro.upgrades) || 0;
 
   // Botão de Recrutar / Já na Equipe
   let recrutarBtnHTML = '';
@@ -230,28 +233,35 @@ function buildCard(pioneiro, mode = 'pioneers') {
       </button>`;
   } else {
     recrutarBtnHTML = `
-      <button class="btn btn--recruit" data-action="recrutar" data-id="${pioneiro.id}" aria-label="Recrutar ${pioneiro.nome}">
-        ⚔️ Recrutar
+      <button class="btn btn--recruit" data-action="recrutar" data-id="${pioneiro.id}" aria-label="Recrutar ${pioneiro.nome} por ${custoRecrutar} Bitcoins">
+        ⚔️ Recrutar (₿ ${custoRecrutar})
       </button>`;
   }
+
+  // Bloco de Upgrade (compartilhado entre Minha Equipe e Favoritos recrutados)
+  const upgradeBtnHTML = buildUpgradeButtonHTML(pioneiro);
+  const upgradeBadgeHTML = isRecrutado
+    ? buildUpgradeStatusHTML(upgrades)
+    : '';
 
   // Ações específicas conforme a aba
   let actionsHTML = '';
 
   if (mode === 'team') {
     // ── ABA MINHA EQUIPE ─────────────────────────────────────────
-    // Funções: Estudar, Remover da equipe, Detalhes e favorito
+    // Funções: Estudar, Melhorar Carta, Remover da equipe, Detalhes e Favorito
     actionsHTML = `
       <div class="pioneer-card__actions">
         <div class="pioneer-card__actions-row">
-          <button class="btn btn--study" data-action="estudar" data-id="${pioneiro.id}" aria-label="Estudar biografia de ${pioneiro.nome} (+10 de energia)">
-            📚 Estudar (+10)
+          <button class="btn btn--study" data-action="estudar" data-id="${pioneiro.id}" aria-label="Estudar biografia de ${pioneiro.nome} (+10 de energia por ${custoEstudar} Bitcoins)">
+            📚 Estudar (+10 · ₿ ${custoEstudar})
           </button>
           <button class="btn btn--secondary btn--sm" data-action="detalhes" data-id="${pioneiro.id}" aria-haspopup="dialog" aria-label="Ver detalhes de ${pioneiro.nome}">
             🔍 Detalhes
           </button>
         </div>
-        <button class="btn btn--remove-team" data-action="remover-equipe" data-id="${pioneiro.id}" aria-label="Remover ${pioneiro.nome} da equipe">
+        ${upgradeBtnHTML}
+        <button class="btn btn--remove-team" data-action="remover-equipe" data-id="${pioneiro.id}" aria-label="Remover ${pioneiro.nome} da equipe (reseta upgrades)">
           🚪 Remover da Equipe
         </button>
       </div>`;
@@ -261,14 +271,15 @@ function buildCard(pioneiro, mode = 'pioneers') {
       actionsHTML = `
         <div class="pioneer-card__actions">
           <div class="pioneer-card__actions-row">
-            <button class="btn btn--study" data-action="estudar" data-id="${pioneiro.id}" aria-label="Estudar biografia de ${pioneiro.nome} (+10 de energia)">
-              📚 Estudar (+10)
+            <button class="btn btn--study" data-action="estudar" data-id="${pioneiro.id}" aria-label="Estudar biografia de ${pioneiro.nome} (+10 de energia por ${custoEstudar} Bitcoins)">
+              📚 Estudar (+10 · ₿ ${custoEstudar})
             </button>
             <button class="btn btn--secondary btn--sm" data-action="detalhes" data-id="${pioneiro.id}" aria-haspopup="dialog" aria-label="Ver detalhes de ${pioneiro.nome}">
               🔍 Detalhes
             </button>
           </div>
-          <button class="btn btn--remove-team" data-action="remover-equipe" data-id="${pioneiro.id}" aria-label="Remover ${pioneiro.nome} da equipe">
+          ${upgradeBtnHTML}
+          <button class="btn btn--remove-team" data-action="remover-equipe" data-id="${pioneiro.id}" aria-label="Remover ${pioneiro.nome} da equipe (reseta upgrades)">
             🚪 Remover da Equipe
           </button>
         </div>`;
@@ -327,11 +338,55 @@ function buildCard(pioneiro, mode = 'pioneers') {
       </div>
 
       ${buildEnergyBarHTML(pioneiro.energia)}
+      ${upgradeBadgeHTML}
 
       ${actionsHTML}
     </div>`;
 
   return article;
+}
+
+/**
+ * Gera HTML do indicador visual de nível de upgrades (0/3 a 3/3).
+ * @param {number} upgrades
+ * @returns {string}
+ */
+function buildUpgradeStatusHTML(upgrades) {
+  let pips = '';
+  for (let i = 0; i < MAX_UPGRADES; i++) {
+    pips += `<span class="upgrade-pip ${i < upgrades ? 'is-active' : ''}" aria-hidden="true"></span>`;
+  }
+  return `
+    <div class="pioneer-card__upgrades-status" aria-label="Upgrades: ${upgrades} de ${MAX_UPGRADES}">
+      <span class="upgrades-label">⚡ Upgrades: <strong>${upgrades}/${MAX_UPGRADES}</strong></span>
+      <span class="upgrade-pips">${pips}</span>
+    </div>`;
+}
+
+/**
+ * Gera HTML do botão "Melhorar Carta" respeitando limite de 3 upgrades e teto de 99.
+ * @param {Object} pioneiro
+ * @returns {string}
+ */
+function buildUpgradeButtonHTML(pioneiro) {
+  const avail = getUpgradeAvailability(pioneiro);
+  const upgrades = Number(pioneiro.upgrades) || 0;
+
+  if (avail.canUpgrade) {
+    return `
+      <button class="btn btn--upgrade" data-action="melhorar" data-id="${pioneiro.id}" aria-label="Melhorar carta ${pioneiro.nome} por ${CUSTO_UPGRADE} Bitcoins">
+        ⬆️ Melhorar Carta (₿ ${CUSTO_UPGRADE})
+      </button>`;
+  }
+
+  const label = avail.reason === 'max_upgrades'
+    ? `⬆️ Upgrades Máximos (${upgrades}/${MAX_UPGRADES})`
+    : '⬆️ Atributos no Máximo (99)';
+
+  return `
+    <button class="btn btn--upgrade is-maxed" disabled aria-label="${label}">
+      ${label}
+    </button>`;
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -444,6 +499,24 @@ function updateNavbarRecruits(count) {
   if (el) el.textContent = count;
 }
 
+/**
+ * Atualiza o saldo de Bitcoins exibido em tempo real na navbar.
+ * @param {number} saldo
+ */
+function updateNavbarBitcoins(saldo) {
+  const countEl = $id('bitcoins-count');
+  const wrapEl  = $id('navbar-bitcoins');
+  if (countEl) {
+    const prev = Number(countEl.textContent);
+    countEl.textContent = saldo;
+    if (wrapEl && prev !== saldo) {
+      wrapEl.classList.remove('is-updated');
+      void wrapEl.offsetWidth; // força reflow para reiniciar animação
+      wrapEl.classList.add('is-updated');
+    }
+  }
+}
+
 // ══════════════════════════════════════════════════════════════
 // 6. HERO — ESTATÍSTICAS RÁPIDAS
 // ══════════════════════════════════════════════════════════════
@@ -460,7 +533,7 @@ function renderHeroStats(stats) {
     { label: 'Pioneiros',   value: stats.total,       icon: '🧠' },
     { label: 'Recrutados',  value: stats.recrutados,  icon: '⚔️' },
     { label: 'Favoritos',   value: stats.favoritos,   icon: '⭐' },
-    { label: 'Disponíveis', value: stats.disponiveis, icon: '✨' }
+    { label: 'Bitcoins',    value: `₿ ${stats.bitcoins}`, icon: '🪙' }
   ];
 
   container.innerHTML = items.map(item => `
@@ -592,6 +665,25 @@ function openDetailsModal(pioneiro) {
     : modalPlaceholder;
 
   const rarityIconMap = { 'Comum': '◆', 'Raro': '◈', 'Épico': '★' };
+  const upgrades      = Number(pioneiro.upgrades) || 0;
+  const base          = pioneiro.atributosBase || atributosDuelo;
+  const isRecrutado   = pioneiro.status === 'Recrutado';
+  const custoEstudar  = getCustoEstudar(raridade);
+
+  const bonusTag = (key) => {
+    const diff = (Number(atributosDuelo[key]) || 0) - (Number(base[key]) || 0);
+    return diff > 0 ? ` <span class="attr-bonus-tag">(+${diff})</span>` : '';
+  };
+
+  const modalActionsHTML = isRecrutado
+    ? `
+      <div class="detail-modal__actions">
+        ${buildUpgradeButtonHTML(pioneiro)}
+        <button class="btn btn--study" data-action="estudar" data-id="${pioneiro.id}">
+          📚 Estudar (+10 · ₿ ${custoEstudar})
+        </button>
+      </div>`
+    : '';
 
   body.innerHTML = `
     <div class="detail-modal__header">
@@ -606,6 +698,7 @@ function openDetailsModal(pioneiro) {
             ${rarityIconMap[raridade] || '◆'} ${raridade}
           </span>
           <span class="detail-modal__tag detail-modal__tag--personality">💬 ${personalidade}</span>
+          ${isRecrutado ? `<span class="detail-modal__tag detail-modal__tag--upgrades">⚡ Upgrades: ${upgrades}/${MAX_UPGRADES}</span>` : ''}
         </div>
         ${buildEnergyBarHTML(energia)}
       </div>
@@ -623,24 +716,25 @@ function openDetailsModal(pioneiro) {
           <div class="duel-attr-row__bar">
             <div class="duel-attr-row__fill duel-attr-row__fill--impact" style="width: ${atributosDuelo.impactoHistorico}%"></div>
           </div>
-          <span class="duel-attr-row__value">${atributosDuelo.impactoHistorico}</span>
+          <span class="duel-attr-row__value">${atributosDuelo.impactoHistorico}${bonusTag('impactoHistorico')}</span>
         </div>
         <div class="duel-attr-row">
           <span class="duel-attr-row__label">💡 Poder de Inovação</span>
           <div class="duel-attr-row__bar">
             <div class="duel-attr-row__fill duel-attr-row__fill--innovation" style="width: ${atributosDuelo.poderInovacao}%"></div>
           </div>
-          <span class="duel-attr-row__value">${atributosDuelo.poderInovacao}</span>
+          <span class="duel-attr-row__value">${atributosDuelo.poderInovacao}${bonusTag('poderInovacao')}</span>
         </div>
         <div class="duel-attr-row">
           <span class="duel-attr-row__label">🛡️ Resiliência</span>
           <div class="duel-attr-row__bar">
             <div class="duel-attr-row__fill duel-attr-row__fill--resilience" style="width: ${atributosDuelo.resiliencia}%"></div>
           </div>
-          <span class="duel-attr-row__value">${atributosDuelo.resiliencia}</span>
+          <span class="duel-attr-row__value">${atributosDuelo.resiliencia}${bonusTag('resiliencia')}</span>
         </div>
       </div>
-    </div>`;
+    </div>
+    ${modalActionsHTML}`;
 
   modal.showModal();
 }
@@ -846,6 +940,9 @@ function switchTab(tabName) {
   }
 
   // Atualiza o estado interno
+  if (AppState.activeTab === 'duel' && target !== 'duel' && typeof DuelManager !== 'undefined') {
+    DuelManager.cleanupTimers();
+  }
   AppState.activeTab = target;
 }
 
@@ -936,9 +1033,11 @@ function updateCardRecruitButton(id, isRecrutado) {
         btn.textContent = '✅ Já na Equipe';
         btn.removeAttribute('data-action');
       } else {
+        const p = getPioneiroById(id);
+        const custo = p ? getCustoRecrutar(p.raridade) : 10;
         btn.className = 'btn btn--recruit';
         btn.disabled = false;
-        btn.textContent = '⚔️ Recrutar';
+        btn.textContent = `⚔️ Recrutar (₿ ${custo})`;
         btn.dataset.action = 'recrutar';
       }
     }

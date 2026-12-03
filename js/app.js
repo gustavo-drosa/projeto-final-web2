@@ -40,6 +40,7 @@ function applyFiltersAndRender() {
 function refreshGlobalUI() {
   const stats = getStats();
   updateNavbarRecruits(stats.recrutados);
+  updateNavbarBitcoins(stats.bitcoins);
   renderHeroStats(stats);
 
   // Só re-renderiza o dashboard se estiver ativo
@@ -76,10 +77,26 @@ function refreshCurrentTab() {
       DuelManager.init();
       break;
 
+    case 'quiz':
+      QuizManager.render();
+      break;
+
     case 'dashboard':
       renderDashboard(getStats());
       break;
   }
+}
+
+/**
+ * Exibe notificação padronizada de saldo insuficiente sugerindo o Quiz.
+ * @param {number} falta
+ */
+function showInsufficientFundsToast(falta) {
+  showToast(
+    `Saldo insuficiente! Faltam ₿ ${falta} Bitcoins. Jogue o Quiz para ganhar mais! 🎓`,
+    'warning',
+    5500
+  );
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -87,51 +104,37 @@ function refreshCurrentTab() {
 // ══════════════════════════════════════════════════════════════
 
 /**
- * Handler central para cliques dentro do <main>.
- * Usa delegação de evento para gerenciar todos os cards dinamicamente.
- * @param {MouseEvent} e
+ * Executa uma ação de card/modal pelo nome e ID do pioneiro.
+ * Compartilhada entre #main-content e #modal-details-body.
+ * @param {string} action
+ * @param {number} id
  */
-function handleMainClick(e) {
-  // Busca o botão mais próximo com data-action
-  const btn    = e.target.closest('[data-action]');
-  const tabLink = e.target.closest('[data-tab-link]');
-
-  // Navegação por links internos (botões do Hero, estados vazios)
-  if (tabLink) {
-    const targetTab = tabLink.dataset.tabLink;
-    switchTab(targetTab);
-    renderTabContent(targetTab);
-    return;
-  }
-
-  if (!btn) return;
-
-  const action = btn.dataset.action;
-  const id     = Number(btn.dataset.id);
-
+function executeCardAction(action, id) {
   switch (action) {
 
-    // ── Recrutar ─────────────────────────────────────────────
+    // ── Recrutar (consome Bitcoins por raridade) ──────────────
     case 'recrutar': {
-      const stats = getStats();
-      if (stats.recrutados >= 7) {
-        showToast('Equipe cheia! Máximo de 7 pioneiros recrutados.', 'warning');
+      const res = recrutar(id);
+      if (!res.ok) {
+        if (res.reason === 'team_full') {
+          showToast('Equipe cheia! Máximo de 7 pioneiros recrutados.', 'warning');
+        } else if (res.reason === 'insufficient_funds') {
+          showInsufficientFundsToast(res.falta);
+        }
         return;
       }
-      const p = recrutar(id);
-      if (p) {
-        if (AppState.activeTab === 'favorites') {
-          renderFavoritesGrid(getFavoritos());
-        } else {
-          updateCardRecruitButton(id, true);
-        }
-        refreshGlobalUI();
-        showToast(`${p.nome} recrutado para a equipe! ⚔️`, 'success');
+
+      if (AppState.activeTab === 'favorites') {
+        renderFavoritesGrid(getFavoritos());
+      } else {
+        updateCardRecruitButton(id, true);
       }
+      refreshGlobalUI();
+      showToast(`${res.pioneiro.nome} recrutado para a equipe! (−₿ ${res.custo}) ⚔️`, 'success');
       break;
     }
 
-    // ── Remover da Equipe ─────────────────────────────────────
+    // ── Remover da Equipe (reseta upgrades e atributos) ───────
     case 'remover-equipe': {
       const p = removerDaEquipe(id);
       if (p) {
@@ -143,7 +146,7 @@ function handleMainClick(e) {
           updateCardRecruitButton(id, false);
         }
         refreshGlobalUI();
-        showToast(`${p.nome} removido da equipe.`, 'info');
+        showToast(`${p.nome} removido da equipe. Upgrades e atributos restaurados.`, 'info');
       }
       break;
     }
@@ -167,17 +170,52 @@ function handleMainClick(e) {
       break;
     }
 
-    // ── Estudar Biografia (+10 energia) ──────────────────────
+    // ── Estudar Biografia (+10 energia, consome Bitcoins) ─────
     case 'estudar': {
-      const result = estudarBiografia(id);
-      if (!result) return;
-      if (result.maxReached) {
-        showToast('Energia máxima atingida! ⚡', 'warning');
-      } else {
-        // Atualiza a barra de energia em todos os cards com este ID
-        refreshCurrentTab();
-        showToast(`${result.pioneiro.nome} estudou e ganhou +10 de energia! 📚`, 'success');
+      const res = estudarBiografia(id);
+      if (!res) return;
+
+      if (!res.ok) {
+        if (res.reason === 'max_energy') {
+          showToast('Energia máxima atingida! ⚡ (Nenhum Bitcoin descontado)', 'warning');
+        } else if (res.reason === 'insufficient_funds') {
+          showInsufficientFundsToast(res.falta);
+        }
+        return;
       }
+
+      refreshCurrentTab();
+      if ($id('modal-details')?.open) {
+        openDetailsModal(res.pioneiro);
+      }
+      showToast(`${res.pioneiro.nome} estudou! Energia +10 (−₿ ${res.custo}) 📚`, 'success');
+      break;
+    }
+
+    // ── Melhorar Carta (+3 atributo aleatório, custo ₿ 20) ─────
+    case 'melhorar': {
+      const res = melhorarCarta(id);
+      if (!res) return;
+
+      if (!res.ok) {
+        if (res.reason === 'max_upgrades') {
+          showToast('Esta carta já atingiu o limite de 3 upgrades!', 'warning');
+        } else if (res.reason === 'all_max_attrs') {
+          showToast('Todos os atributos desta carta já estão no máximo (99)!', 'warning');
+        } else if (res.reason === 'insufficient_funds') {
+          showInsufficientFundsToast(res.falta);
+        }
+        return;
+      }
+
+      refreshCurrentTab();
+      if ($id('modal-details')?.open) {
+        openDetailsModal(res.pioneiro);
+      }
+      showToast(
+        `⬆️ Upgrade ${res.upgrades}/${MAX_UPGRADES}! +${res.ganho} em ${res.atributoNome} (−₿ ${res.custo})`,
+        'success'
+      );
       break;
     }
 
@@ -217,18 +255,34 @@ function handleMainClick(e) {
       if (confirmado) {
         removerPioneiro(id);
         populateFilterDropdowns(getAllPioneiros());
-        populateDuelSelects(getAllPioneiros());
         refreshCurrentTab();
         showToast(`${p.nome} foi removido do Hall. 🗑️`, 'info');
       }
       break;
     }
-
-    // ── Novo Duelo (dentro do resultado) ────────────────────
-    case 'novo-duelo':
-      resetDuelUI();
-      break;
   }
+}
+
+/**
+ * Handler central para cliques dentro do <main>.
+ * Usa delegação de evento para gerenciar todos os cards dinamicamente.
+ * @param {MouseEvent} e
+ */
+function handleMainClick(e) {
+  const btn     = e.target.closest('[data-action]');
+  const tabLink = e.target.closest('[data-tab-link]');
+
+  // Navegação por links internos (botões do Hero, estados vazios)
+  if (tabLink) {
+    const prevTab   = AppState.activeTab;
+    const targetTab = tabLink.dataset.tabLink;
+    switchTab(targetTab);
+    renderTabContent(targetTab, prevTab);
+    return;
+  }
+
+  if (!btn) return;
+  executeCardAction(btn.dataset.action, Number(btn.dataset.id));
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -238,8 +292,9 @@ function handleMainClick(e) {
 /**
  * Renderiza o conteúdo necessário para uma aba específica.
  * @param {string} tabName
+ * @param {string} [prevTab='pioneers']
  */
-function renderTabContent(tabName) {
+function renderTabContent(tabName, prevTab = 'pioneers') {
   const stats = getStats();
 
   switch (tabName) {
@@ -261,12 +316,17 @@ function renderTabContent(tabName) {
       DuelManager.init();
       break;
 
+    case 'quiz':
+      QuizManager.init(prevTab);
+      break;
+
     case 'dashboard':
       renderDashboard(stats);
       break;
   }
 
   updateNavbarRecruits(stats.recrutados);
+  updateNavbarBitcoins(stats.bitcoins);
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -281,16 +341,18 @@ function registerEventListeners() {
 
   // ── Clique no Logo/Marca da Navbar ─────────────────────────
   $q('.navbar__brand')?.addEventListener('click', () => {
+    const prevTab = AppState.activeTab;
     switchTab('pioneers');
-    renderTabContent('pioneers');
+    renderTabContent('pioneers', prevTab);
   });
 
   // ── Navegação (Navbar) ────────────────────────────────────
   $qa('.nav-btn').forEach(btn => {
     btn.addEventListener('click', () => {
+      const prevTab = AppState.activeTab;
       const tab = btn.dataset.tab;
       switchTab(tab);
-      renderTabContent(tab);
+      renderTabContent(tab, prevTab);
     });
   });
 
@@ -305,10 +367,19 @@ function registerEventListeners() {
     });
   }
 
-  // ── Delegação de eventos no conteúdo principal ────────────
+  // ── Delegação de eventos no conteúdo principal e modal ────
   const mainContent = $id('main-content');
   if (mainContent) {
     mainContent.addEventListener('click', handleMainClick);
+  }
+
+  const detailsBody = $id('modal-details-body');
+  if (detailsBody) {
+    detailsBody.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-action]');
+      if (!btn) return;
+      executeCardAction(btn.dataset.action, Number(btn.dataset.id));
+    });
   }
 
   // ── Botão "Adicionar Pioneiro" ─────────────────────────────
@@ -439,7 +510,6 @@ function handleFormSubmit(e) {
     const novo = adicionarPioneiro(dados);
     closeFormModal();
     populateFilterDropdowns(getAllPioneiros());
-    populateDuelSelects(getAllPioneiros());
 
     // Navega para a aba de pioneiros para ver o novo card
     switchTab('pioneers');
